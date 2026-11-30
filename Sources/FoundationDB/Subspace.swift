@@ -98,7 +98,7 @@ public struct Subspace: Sendable {
     /// Create a nested subspace by appending tuple elements
     /// - Parameter elements: Tuple elements to append
     /// - Returns: A new subspace with the extended prefix
-    public func subspace(_ elements: [TupleElementConvertible]) -> Subspace {
+    public func subspace(_ elements: some Sequence<any TupleElementConvertible>) -> Subspace {
         Subspace(prefix: self.prefix + Tuple(elements).encode())
     }
 
@@ -113,7 +113,7 @@ public struct Subspace: Sendable {
     /// let activeUsers = users.subspace("active")  // prefix = users + "active"
     /// let userById = activeUsers.subspace(12345)  // prefix = users + "active" + 12345
     /// ```
-    public func subspace(_ elements: TupleElementConvertible...) -> Subspace {
+    public func subspace(_ elements: (any TupleElementConvertible)...) -> Subspace {
         self.subspace(elements)
     }
 

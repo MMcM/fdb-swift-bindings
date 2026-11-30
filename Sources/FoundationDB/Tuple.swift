@@ -246,11 +246,11 @@ public struct Tuple: Sendable, Hashable, Equatable, Comparable, CustomStringConv
         self.elements = elements
     }
 
-    public init(_ elements: any Sequence<TupleElementConvertible>) {
+    public init(_ elements: some Sequence<any TupleElementConvertible>) {
         self.init(elements.map { $0.tupleElement() })
     }
 
-    public init(_ elements: TupleElementConvertible...) {
+    public init(_ elements: (any TupleElementConvertible)...) {
         self.init(elements)
     }
 
@@ -678,8 +678,8 @@ extension Versionstamp: TupleElementConvertible {
 }
 
 extension Versionstamp: TupleCodable {
-    var  encodedTupleCount: Int {
-        Versionstamp.totalSize
+    var encodedTupleCount: Int {
+        Versionstamp.totalSize + 1
     }
 
     func encodeTuple(into encoded: inout FDB.Bytes) {
@@ -960,9 +960,8 @@ extension Tuple {
             throw TupleError.invalidEncoding
         }
 
-        // Append offset based on API version
-        // Currently defaults to API 520+ behavior (4-byte offset)
-        // API < 520 used 2-byte offset, but is no longer supported
+        // For API versions 520+, the offset is encoded with 4 bytes
+        // API versions < 520 used a 2-byte offset, but they are no longer supported
 
         // API >= 520: Use 4-byte offset (uint32, little-endian)
         guard position <= UInt32.max else {
