@@ -38,6 +38,7 @@ func tupleString() throws {
     let testString = "Hello, World!"
     var encoded = FDB.Bytes()
     testString.encodeTuple(into: &encoded)
+    #expect(testString.encodedTupleCount == encoded.count, "encodedTupleCount should match encoded length")
 
     #expect(encoded.first == TupleTypeCode.string.rawValue, "TupleString should start with string type code")
     #expect(encoded.last == 0x00, "TupleString should end with null terminator")
@@ -53,6 +54,7 @@ func tupleStringWithNulls() throws {
     let testString = "Hello\u{0}World"
     var encoded = FDB.Bytes()
     testString.encodeTuple(into: &encoded)
+    #expect(testString.encodedTupleCount == encoded.count, "encodedTupleCount should match encoded length")
 
     #expect(encoded.contains(0x00), "Encoded string should contain null bytes")
     #expect(encoded.contains(0xFF), "Null bytes should be escaped with 0xFF")
@@ -69,8 +71,10 @@ func tupleBool() throws {
 
     var encodedTrue = FDB.Bytes()
     testTrue.encodeTuple(into: &encodedTrue)
+    #expect(testTrue.encodedTupleCount == encodedTrue.count, "encodedTupleCount should match encoded length")
     var encodedFalse = FDB.Bytes()
     testFalse.encodeTuple(into: &encodedFalse)
+    #expect(testFalse.encodedTupleCount == encodedFalse.count, "encodedTupleCount should match encoded length")
 
     #expect(encodedTrue == [TupleTypeCode.boolTrue.rawValue], "true should encode to boolTrue type code")
     #expect(encodedFalse == [TupleTypeCode.boolFalse.rawValue], "false should encode to boolFalse type code")
@@ -90,6 +94,7 @@ func tupleFloat() throws {
     let testFloat: Float = 3.14159
     var encoded = FDB.Bytes()
     testFloat.encodeTuple(into: &encoded)
+    #expect(testFloat.encodedTupleCount == encoded.count, "encodedTupleCount should match encoded length")
 
     #expect(encoded.first == TupleTypeCode.float.rawValue, "Float should start with float type code")
     #expect(encoded.count == 5, "Float should be 5 bytes (1 type code + 4 data)")
@@ -105,6 +110,7 @@ func tupleDouble() throws {
     let testDouble = 3.141592653589793
     var encoded = FDB.Bytes()
     testDouble.encodeTuple(into: &encoded)
+    #expect(testDouble.encodedTupleCount == encoded.count, "encodedTupleCount should match encoded length")
 
     #expect(encoded.first == TupleTypeCode.double.rawValue, "Double should start with double type code")
     #expect(encoded.count == 9, "Double should be 9 bytes (1 type code + 8 data)")
@@ -120,6 +126,7 @@ func tupleUUID() throws {
     let testUUID = UUID()
     var encoded = FDB.Bytes()
     testUUID.encodeTuple(into: &encoded)
+    #expect(testUUID.encodedTupleCount == encoded.count, "encodedTupleCount should match encoded length")
 
     #expect(encoded.first == TupleTypeCode.uuid.rawValue, "UUID should start with uuid type code")
     #expect(encoded.count == 17, "UUID should be 17 bytes (1 type code + 16 data)")
@@ -135,6 +142,7 @@ func tupleInt64Zero() throws {
     let testInt: Int64 = 0
     var encoded = FDB.Bytes()
     testInt.encodeTuple(into: &encoded)
+    #expect(testInt.encodedTupleCount == encoded.count, "encodedTupleCount should match encoded length")
 
     #expect(encoded == [TupleTypeCode.intZero.rawValue], "Zero should encode to intZero type code")
 
@@ -149,6 +157,7 @@ func tupleInt64SmallPositive() throws {
     let testInt: Int64 = 42
     var encoded = FDB.Bytes()
     testInt.encodeTuple(into: &encoded)
+    #expect(testInt.encodedTupleCount == encoded.count, "encodedTupleCount should match encoded length")
 
     #expect(encoded.first == 0x15, "Small positive should use 0x15 type code (positiveInt1)")
 
@@ -163,6 +172,7 @@ func tupleInt64VerySmallNegative() throws {
     let testInt: Int64 = -42
     var encoded = FDB.Bytes()
     testInt.encodeTuple(into: &encoded)
+    #expect(testInt.encodedTupleCount == encoded.count, "encodedTupleCount should match encoded length")
 
     #expect(encoded.first == 0x13)
 
@@ -177,6 +187,7 @@ func tupleInt64LargeNegative() throws {
     let testInt: Int64 = -89_034_333_444
     var encoded = FDB.Bytes()
     testInt.encodeTuple(into: &encoded)
+    #expect(testInt.encodedTupleCount == encoded.count, "encodedTupleCount should match encoded length")
 
     var offset = 1
     let decoded = try Int64.decodeTuple(from: encoded, at: &offset, typeCode: encoded[0])
@@ -189,6 +200,7 @@ func tupleInt64VeryLargeNegative() throws {
     let testInt: Int64 = -(1 << 55) - 34_897_432
     var encoded = FDB.Bytes()
     testInt.encodeTuple(into: &encoded)
+    #expect(testInt.encodedTupleCount == encoded.count, "encodedTupleCount should match encoded length")
 
     var offset = 1
     let decoded = try Int64.decodeTuple(from: encoded, at: &offset, typeCode: encoded[0])
@@ -201,6 +213,7 @@ func tupleInt64VeryLargeNegative2() throws {
     let testInt: Int64 = -(1 << 60) - 34_897_432
     var encoded = FDB.Bytes()
     testInt.encodeTuple(into: &encoded)
+    #expect(testInt.encodedTupleCount == encoded.count, "encodedTupleCount should match encoded length")
 
     var offset = 1
     let decoded = try Int64.decodeTuple(from: encoded, at: &offset, typeCode: encoded[0])
@@ -215,8 +228,10 @@ func tupleInt64LargeValues() throws {
 
     var encodedPos = FDB.Bytes()
     largePositive.encodeTuple(into: &encodedPos)
+    #expect(largePositive.encodedTupleCount == encodedPos.count, "encodedTupleCount should match encoded length")
     var encodedNeg = FDB.Bytes()
     largeNegative.encodeTuple(into: &encodedNeg)
+    #expect(largeNegative.encodedTupleCount == encodedNeg.count, "encodedTupleCount should match encoded length")
 
     var offsetPos = 1
     var offsetNeg = 1
@@ -326,6 +341,7 @@ func tupleInt64DistributedIntegers() throws {
         let testInt = nextRandom()
         var encoded = FDB.Bytes()
         testInt.encodeTuple(into: &encoded)
+        #expect(testInt.encodedTupleCount == encoded.count, "encodedTupleCount should match encoded length")
 
         if testInt > 0 {
             positive += 1

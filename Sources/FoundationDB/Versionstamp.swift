@@ -18,6 +18,8 @@
  * limitations under the License.
  */
 
+import Foundation
+
 /// Represents a FoundationDB versionstamp (96-bit / 12 bytes)
 ///
 /// A versionstamp is a 12-byte value consisting of:
@@ -41,8 +43,6 @@
 /// let committedVersion = try await transaction.getVersionstamp()
 /// let complete = Versionstamp(transactionVersion: committedVersion!, userVersion: 0)
 /// ```
-
-import Foundation
 
 public struct Versionstamp: Sendable, Hashable, Equatable, Comparable, CustomStringConvertible {
 

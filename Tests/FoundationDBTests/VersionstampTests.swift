@@ -181,6 +181,33 @@ struct VersionstampTests {
         #expect(Int(offset) < packed.count - 4)
     }
 
+    @Test("Tuple encodeWithVersionstamp finds versionstamp in nested tuple")
+    func testPackWithVersionstampNested() throws {
+        let vs = Versionstamp.incomplete(userVersion: 7)
+        let tuple = Tuple([.string("a"), .nested(Tuple([.null, .nested(Tuple(vs))])), .string("z")])
+        let prefix: FDB.Bytes = [0xAA]
+
+        #expect(tuple.hasIncompleteVersionstamp())
+        #expect(tuple.countIncompleteVersionstamps() == 1)
+
+        let packed = try tuple.encodeWithVersionstamp(prefix: prefix)
+        let key = Array(packed.dropLast(4))
+        let offset = Int(Array(packed.suffix(4)).withUnsafeBytes { $0.load(as: UInt32.self).littleEndian })
+
+        // The key is the plain encoding, and the offset points at the placeholder.
+        #expect(key == prefix + tuple.encode())
+        #expect(key[offset - 1] == TupleTypeCode.versionstamp.rawValue)
+        #expect(Array(key[offset..<offset + 10]) == Array(repeating: 0xFF, count: 10))
+    }
+
+    @Test("Tuple with two incomplete versionstamps, one nested, throws")
+    func testPackWithVersionstampNestedMultipleIncomplete() {
+        let tuple = Tuple(Versionstamp.incomplete(userVersion: 0), Tuple(Versionstamp.incomplete(userVersion: 1)))
+
+        #expect(tuple.countIncompleteVersionstamps() == 2)
+        #expect(throws: TupleError.self) { try tuple.encodeWithVersionstamp() }
+    }
+
     @Test("Tuple encodeWithVersionstamp with prefix")
     func testPackWithVersionstampWithPrefix() throws {
         let vs = Versionstamp.incomplete(userVersion: 0)
@@ -209,12 +236,7 @@ struct VersionstampTests {
         let completeVs = Versionstamp(transactionVersion: trVersion, userVersion: 0)
         let tuple = Tuple("prefix", completeVs)
 
-        do {
-            _ = try tuple.encodeWithVersionstamp()
-            Issue.record("Should throw error when no incomplete versionstamp")
-        } catch {
-            #expect(error is TupleError)
-        }
+        #expect(throws: TupleError.self) { try tuple.encodeWithVersionstamp() }
     }
 
     @Test("Tuple encodeWithVersionstamp multiple incomplete error")
@@ -223,12 +245,7 @@ struct VersionstampTests {
         let vs2 = Versionstamp.incomplete(userVersion: 1)
         let tuple = Tuple("prefix", vs1, vs2)
 
-        do {
-            _ = try tuple.encodeWithVersionstamp()
-            Issue.record("Should throw error when multiple incomplete versionstamps")
-        } catch {
-            #expect(error is TupleError)
-        }
+        #expect(throws: TupleError.self) { try tuple.encodeWithVersionstamp() }
     }
 
     @Test("Tuple hasIncompleteVersionstamp")
@@ -268,21 +285,11 @@ struct VersionstampTests {
         try tuple1.validateForVersionstamp()  // Should not throw
 
         let tuple2 = Tuple("no versionstamp")
-        do {
-            try tuple2.validateForVersionstamp()
-            Issue.record("Should throw when no versionstamp")
-        } catch {
-            #expect(error is TupleError)
-        }
+        #expect(throws: TupleError.self) { try tuple2.validateForVersionstamp() }
 
         let vs2 = Versionstamp.incomplete(userVersion: 1)
         let tuple3 = Tuple(vs, vs2)
-        do {
-            try tuple3.validateForVersionstamp()
-            Issue.record("Should throw when multiple versionstamps")
-        } catch {
-            #expect(error is TupleError)
-        }
+        #expect(throws: TupleError.self) { try tuple3.validateForVersionstamp() }
     }
 
     // MARK: - Roundtrip Tests (Encode → Decode)
@@ -357,13 +364,7 @@ struct VersionstampTests {
             0x01, 0x02, 0x03  // Need 12 bytes but only 3
         ]
 
-        do {
-            _ = try Tuple.decode(from: encoded)
-            Issue.record("Should throw error for insufficient bytes")
-        } catch {
-            // Expected - should throw TupleError.invalidEncoding
-            #expect(error is TupleError)
-        }
+        #expect(throws: TupleError.self) { try Tuple.decode(from: encoded) }
     }
 
     @Test("Multiple versionstamps roundtrip")
@@ -430,10 +431,11 @@ struct VersionstampTests {
 
         // Verify that matches the key that was written.
         let readTransaction = try database.createTransaction()
-        let rangeResult = try await readTransaction.getRangeNative(beginSelector: FDB.KeySelector.firstGreaterOrEqual(beginKey),
-                                                                   endSelector: FDB.KeySelector.firstGreaterThan(endKey))
-        #expect(rangeResult.records.count == 1)
-        let readTuple = try Tuple.decode(from: rangeResult.records[0].0)
+        var iterator = readTransaction.getRange(beginKey: beginKey, endKey: endKey).makeAsyncIterator()
+        let first = try await iterator.next()
+        let second = try await iterator.next()
+        #expect(second == nil, "range should contain exactly one key")
+        let readTuple = try Tuple.decode(from: try #require(first).0)
         let vsComplete = Versionstamp.fromTuple(element: readTuple[1])
         #expect(vsComplete == vsCommit, "versionstamp should match")
     }
