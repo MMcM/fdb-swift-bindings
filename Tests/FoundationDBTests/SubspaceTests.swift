@@ -209,13 +209,8 @@ struct SubspaceTests {
     func prefixRangeWithAll0xFF() {
         let subspace = Subspace(prefix: [0xFF, 0xFF])
 
-        do {
-            _ = try subspace.prefixRange()
-            Issue.record("Should throw error for all-0xFF prefix")
-        } catch let error as SubspaceError {
+        if let error = #expect(throws: SubspaceError.self, performing: { try subspace.prefixRange() }) {
             #expect(error.code == .cannotIncrementKey)
-        } catch {
-            Issue.record("Wrong error type: \(error)")
         }
     }
 
@@ -223,13 +218,8 @@ struct SubspaceTests {
     func prefixRangeWithEmptyPrefix() {
         let subspace = Subspace(prefix: [])
 
-        do {
-            _ = try subspace.prefixRange()
-            Issue.record("Should throw error for empty prefix")
-        } catch let error as SubspaceError {
+        if let error = #expect(throws: SubspaceError.self, performing: { try subspace.prefixRange() }) {
             #expect(error.code == .cannotIncrementKey)
-        } catch {
-            Issue.record("Wrong error type: \(error)")
         }
     }
 
@@ -300,5 +290,19 @@ struct SubspaceTests {
         // End is strinc(prefix) - should work fine
         #expect(end.count >= begin.count)  // Could be shorter or equal length
         #expect(!end.lexicographicallyPrecedes(begin))  // end >= begin
+    }
+
+    @Test("encodeWithVersionstamp offset accounts for subspace prefix")
+    func encodeWithVersionstampOffsetIncludesPrefix() throws {
+        let subspace = Subspace(prefix: Tuple("users").encode())
+        let tuple = Tuple("id", Versionstamp.incomplete(userVersion: 3))
+
+        let packed = try subspace.encodeWithVersionstamp(tuple)
+
+        let key = Array(packed.dropLast(4))
+        let offset = Int(Array(packed.suffix(4)).withUnsafeBytes { $0.load(as: UInt32.self).littleEndian })
+        #expect(key == subspace.encode(tuple))
+        #expect(key[offset - 1] == TupleTypeCode.versionstamp.rawValue)
+        #expect(Array(key[offset..<offset + 10]) == Array(repeating: 0xFF, count: 10))
     }
 }

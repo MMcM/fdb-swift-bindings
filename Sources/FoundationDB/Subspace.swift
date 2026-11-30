@@ -52,15 +52,14 @@ public struct Subspace: Sendable {
 
     /// Create a subspace with a binary prefix
     ///
-    /// In production code, prefixes should typically be obtained from the Directory Layer,
+    /// It is up to the caller to ensure that subspaces do not overlap in unintended ways,
+    /// such as by obtaining prefixes from the Directory Layer,
     /// which manages namespaces and prevents collisions. This initializer is provided for:
     /// - Testing and development
     /// - Integration with existing systems that manage prefixes externally
     /// - Special system prefixes (e.g., DirectoryLayer internal keys)
     ///
     /// - Warning: Subspace is primarily designed for tuple-encoded prefixes.
-    ///   Using raw binary prefixes may result in range queries that do not
-    ///   include all keys within the subspace if the prefix ends with 0xFF bytes.
     ///
     ///   **Known Limitation**: The `range()` method uses `prefix + [0xFF]` as
     ///   the exclusive upper bound. This means keys like `[prefix, 0xFF, 0x00]`
@@ -158,6 +157,14 @@ public struct Subspace: Sendable {
         } else {
             subspace(elements).prefix
         }
+    }
+
+    /// Encode a tuple containing one incomplete versionstamp into a key for `setVersionstampedKey`.
+    /// - Parameter tuple: The tuple to encode
+    /// - Returns: `[prefix][encoded tuple][4-byte offset]`, where the offset accounts for the prefix
+    /// - Throws: `TupleError.invalidEncoding` unless the tuple has exactly one incomplete versionstamp
+    public func encodeWithVersionstamp(_ tuple: Tuple) throws -> FDB.Bytes {
+        try tuple.encodeWithVersionstamp(prefix: prefix)
     }
 
     /// Decode a key into a tuple, removing this subspace's prefix

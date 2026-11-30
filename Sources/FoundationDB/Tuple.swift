@@ -144,7 +144,7 @@ public enum TupleElement: Sendable, Hashable, Equatable, Comparable {
         case let .string(sl):
             switch rhs {
             case let .string(sr):
-                return sl == sr
+                return sl.utf8.elementsEqual(sr.utf8)
             default:
                 return false
             }
@@ -324,8 +324,6 @@ public struct Tuple: Sendable, Hashable, Equatable, Comparable, CustomStringConv
             case TupleTypeCode.versionstamp.rawValue:
                 let element = try Versionstamp.decodeTuple(from: bytes, at: &offset, typeCode: typeCode)
                 elements.append(element.tupleElement())
-            case TupleTypeCode.intZero.rawValue:
-                elements.append(TupleElement.int(0))
             case TupleTypeCode.negativeIntStart.rawValue ... TupleTypeCode.positiveIntEnd.rawValue:
                 let element = try Int64.decodeTuple(from: bytes, at: &offset, typeCode: typeCode)
                 elements.append(element.tupleElement())
@@ -505,7 +503,7 @@ extension Bool: TupleElementConvertible {
 
 extension Bool: TupleCodable {
     var encodedTupleCount: Int {
-        2
+        1
     }
 
     func encodeTuple(into encoded: inout FDB.Bytes) {
@@ -738,7 +736,7 @@ extension Int64: TupleElementConvertible {
 extension Int64: TupleCodable {
     var encodedTupleCount: Int {
         if self == 0 {
-            return 2
+            return 1
         } else {
             return bisectLeft(UInt64((self < 0) ? -self : self)) + 1
         }
@@ -936,24 +934,8 @@ extension Tuple {
 
         var versionstampPosition: Int? = nil
         var incompleteCount = 0
-
-        // Encode each element and track incomplete versionstamp position
-        for element in elements {
-            switch element {
-            case let .versionstamp(vs):
-                if !vs.isComplete {
-                    incompleteCount += 1
-                    if versionstampPosition == nil {
-                        // Position points to start of 10-byte transaction version
-                        // (after type code byte and before the 10-byte placeholder)
-                        versionstampPosition = encoded.count + 1  // +1 for type code (0x33)
-                    }
-                }
-            default:
-                break
-            }
-            element.encode(into: &encoded)
-        }
+        encodeElementsTrackingVersionstamps(
+            into: &encoded, nested: false, position: &versionstampPosition, count: &incompleteCount)
 
         // Validate exactly one incomplete versionstamp
         guard incompleteCount == 1, let position = versionstampPosition else {
@@ -974,28 +956,60 @@ extension Tuple {
         return encoded
     }
 
-    /// Check if tuple contains an incomplete versionstamp
+    /// Encodes the elements, recursing into nested tuples. `position` receives the
+    /// offset of the first incomplete versionstamp's 10-byte placeholder.
+    private func encodeElementsTrackingVersionstamps(
+        into encoded: inout FDB.Bytes, nested: Bool, position: inout Int?, count: inout Int
+    ) {
+        for element in elements {
+            switch element {
+            case let .versionstamp(vs):
+                if !vs.isComplete {
+                    count += 1
+                    if position == nil {
+                        position = encoded.count + 1  // skip type code (0x33)
+                    }
+                }
+                element.encode(into: &encoded)
+            case let .nested(t):
+                encoded.append(TupleTypeCode.nested.rawValue)
+                t.encodeElementsTrackingVersionstamps(
+                    into: &encoded, nested: true, position: &position, count: &count)
+                encoded.append(0x00)
+            case .null where nested:
+                encoded.append(contentsOf: [0x00, 0xFF])
+            default:
+                element.encode(into: &encoded)
+            }
+        }
+    }
+
+    /// Check if tuple contains an incomplete versionstamp, including in nested tuples
     /// - Returns: true if any element is an incomplete versionstamp
     public func hasIncompleteVersionstamp() -> Bool {
         return elements.contains { element in
             switch element {
             case let .versionstamp(vs):
                 return !vs.isComplete
+            case let .nested(t):
+                return t.hasIncompleteVersionstamp()
             default:
                 return false
             }
         }
     }
 
-    /// Count incomplete versionstamps in tuple
+    /// Count incomplete versionstamps in tuple, including in nested tuples
     /// - Returns: Number of incomplete versionstamps
     public func countIncompleteVersionstamps() -> Int {
-        return elements.count { element in
+        return elements.reduce(0) { total, element in
             switch element {
             case let .versionstamp(vs):
-                return !vs.isComplete
+                return total + (vs.isComplete ? 0 : 1)
+            case let .nested(t):
+                return total + t.countIncompleteVersionstamps()
             default:
-                return false
+                return total
             }
         }
     }

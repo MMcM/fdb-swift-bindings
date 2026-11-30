@@ -81,14 +81,9 @@ struct StringIncrementTests {
     func strincAllFF() {
         let input: FDB.Bytes = [0xFF, 0xFF]
 
-        do {
-            _ = try FDB.strinc(input)
-            Issue.record("Should throw error for all-0xFF input")
-        } catch let error as SubspaceError {
+        if let error = #expect(throws: SubspaceError.self, performing: { try FDB.strinc(input) }) {
             #expect(error.code == .cannotIncrementKey)
             #expect(error.message.contains("0xFF"))
-        } catch {
-            Issue.record("Wrong error type: \(error)")
         }
     }
 
@@ -96,14 +91,9 @@ struct StringIncrementTests {
     func strincEmpty() {
         let input: FDB.Bytes = []
 
-        do {
-            _ = try FDB.strinc(input)
-            Issue.record("Should throw error for empty input")
-        } catch let error as SubspaceError {
+        if let error = #expect(throws: SubspaceError.self, performing: { try FDB.strinc(input) }) {
             #expect(error.code == .cannotIncrementKey)
             #expect(error.message.contains("0xFF"))
-        } catch {
-            Issue.record("Wrong error type: \(error)")
         }
     }
 
@@ -111,13 +101,8 @@ struct StringIncrementTests {
     func strincSingle0xFF() {
         let input: FDB.Bytes = [0xFF]
 
-        do {
-            _ = try FDB.strinc(input)
-            Issue.record("Should throw error for single 0xFF")
-        } catch let error as SubspaceError {
+        if let error = #expect(throws: SubspaceError.self, performing: { try FDB.strinc(input) }) {
             #expect(error.code == .cannotIncrementKey)
-        } catch {
-            Issue.record("Wrong error type: \(error)")
         }
     }
 
