@@ -25,8 +25,8 @@ import Foundation
 /// A Subspace represents a well-defined region of keyspace in FoundationDB.
 /// It provides methods for encoding keys with a prefix and decoding them back.
 ///
-/// Subspaces are used to partition the key space into logical regions, similar to
-/// tables in a relational database. They ensure that keys from different regions
+/// Subspaces are used to partition the key space into logical regions.
+/// They ensure that keys from different regions
 /// don't collide by prepending a unique prefix to all keys.
 ///
 /// ## Example Usage
@@ -209,10 +209,6 @@ public struct Subspace: Sendable {
     ///
     /// ## Important Limitation with Raw Binary Prefixes
     ///
-    /// - Warning: If this subspace was created with a raw binary prefix using
-    ///   `init(prefix:)`, keys that begin with `[prefix, 0xFF, ...]` may fall
-    ///   outside the returned range.
-    ///
     ///   This is because `prefix + [0xFF]` is used as the exclusive upper bound,
     ///   and any key starting with `[prefix, 0xFF]` followed by additional bytes
     ///   will be lexicographically greater than `[prefix, 0xFF]`.
@@ -357,7 +353,7 @@ extension Subspace {
     /// which ensures that ALL keys starting with the prefix are included in the range.
     ///
     /// Unlike `range()`, which uses `prefix + [0xFF]` as the upper bound, this method
-    /// uses `strinc(prefix)`, which correctly handles prefixes ending in 0xFF bytes.
+    /// uses `strinc(prefix)`.
     ///
     /// ## When to Use This Method
     ///
