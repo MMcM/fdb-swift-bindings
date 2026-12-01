@@ -44,7 +44,8 @@ import Foundation
 /// // Decode keys to get the original tuple
 /// let tuple = try userSpace.decode(key)
 /// ```
-public struct Subspace: Sendable {
+
+public struct Subspace: Sendable, Hashable, Equatable {
     /// The binary prefix for this subspace
     public let prefix: FDB.Bytes
 
@@ -296,12 +297,6 @@ public struct Subspace: Sendable {
         return (encode(start), encode(end))
     }
 }
-
-// MARK: - Equatable & Hashable
-// Compiler-synthesized implementations
-
-extension Subspace: Equatable {}
-extension Subspace: Hashable {}
 
 // MARK: - CustomStringConvertible
 
