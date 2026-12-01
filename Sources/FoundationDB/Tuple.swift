@@ -213,6 +213,7 @@ public enum TupleElement: Sendable, Hashable, Equatable, Comparable {
 public protocol TupleElementConvertible {
     func tupleElement() -> TupleElement
 
+    /// return corresponding native type instance or `nil` if the element is not of the right case.
     static func fromTuple(element: TupleElement) -> Self?
 }
 
@@ -545,7 +546,10 @@ extension Float: TupleCodable {
     func encodeTuple(into encoded: inout FDB.Bytes) {
         encoded.append(TupleTypeCode.float.rawValue)
         let bitPattern = self.bitPattern
-        withUnsafeBytes(of: bitPattern.bigEndian) { bytes in
+        // Make lexicographic byte comparison order the values like the native order,
+        // by flipping all bits for negative values and just the MSB sign-bit for positive.
+        let orderedBitPattern = (bitPattern & (1 << 31) != 0) ? (~bitPattern) : (bitPattern ^ (1 << 31))
+        withUnsafeBytes(of: orderedBitPattern.bigEndian) { bytes in
             encoded.append(contentsOf: bytes)
         }
     }
@@ -562,7 +566,8 @@ extension Float: TupleCodable {
         let bigEndianValue = floatBytes.withUnsafeBytes { bytes in
             bytes.load(as: UInt32.self)
         }
-        let bitPattern = UInt32(bigEndian: bigEndianValue)
+        let orderedBitPattern = UInt32(bigEndian: bigEndianValue)
+        let bitPattern = (orderedBitPattern & (1 << 31) == 0) ? (~orderedBitPattern) : (orderedBitPattern ^ (1 << 31))
         return Float(bitPattern: bitPattern)
     }
 }
@@ -590,7 +595,8 @@ extension Double: TupleCodable {
     func encodeTuple(into encoded: inout FDB.Bytes) {
         encoded.append(TupleTypeCode.double.rawValue)
         let bitPattern = self.bitPattern
-        withUnsafeBytes(of: bitPattern.bigEndian) { bytes in
+        let orderedBitPattern = (bitPattern & (1 << 63) != 0) ? (~bitPattern) : (bitPattern ^ (1 << 63))
+        withUnsafeBytes(of: orderedBitPattern.bigEndian) { bytes in
             encoded.append(contentsOf: bytes)
         }
     }
@@ -607,7 +613,8 @@ extension Double: TupleCodable {
         let bigEndianValue = doubleBytes.withUnsafeBytes { bytes in
             bytes.load(as: UInt64.self)
         }
-        let bitPattern = UInt64(bigEndian: bigEndianValue)
+        let orderedBitPattern = UInt64(bigEndian: bigEndianValue)
+        let bitPattern = (orderedBitPattern & (1 << 63) == 0) ? (~orderedBitPattern) : (orderedBitPattern ^ (1 << 63))
         return Double(bitPattern: bitPattern)
     }
 }
