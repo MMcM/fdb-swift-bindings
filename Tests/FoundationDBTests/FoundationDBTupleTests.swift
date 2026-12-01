@@ -302,14 +302,13 @@ func tupleNested() throws {
 
     #expect(decoded.count == 3, "Should have 3 elements")
 
-    let decodedString1  = String.fromTuple(element: decoded[0])
+    let decodedString1  = try String.fromTuple(element: decoded[0])
     #expect(decodedString1 == "outer", "First element should be 'outer'")
 
-    let decodedNested = Tuple.fromTuple(element: decoded[1])
-    #expect(decodedNested != nil, "Second element should be a Tuple")
-    #expect(decodedNested?.count == 3, "Nested tuple should have 3 elements")
+    let decodedNested = try Tuple.fromTuple(element: decoded[1])
+    #expect(decodedNested.count == 3, "Nested tuple should have 3 elements")
 
-    let decodedString2 = String.fromTuple(element: decoded[2])
+    let decodedString2 = try String.fromTuple(element: decoded[2])
     #expect(decodedString2 == "end", "Third element should be 'end'")
 }
 
@@ -321,13 +320,13 @@ func tupleWithZero() throws {
     let decoded = try Tuple.decode(from: encoded)
 
     #expect(decoded.count == 3, "Should have 3 elements")
-    let decodedString1 = decoded[0].convert(String.self)
+    let decodedString1 = try decoded[0].convert(String.self)
     #expect(decodedString1 == "hello")
 
-    let decodedInt = decoded[1].convert(Int64.self)
+    let decodedInt = try decoded[1].convert(Int64.self)
     #expect(decodedInt == 0)
 
-    let decodedString2 = decoded[2, as:String.self]
+    let decodedString2 = try decoded[2, as: String.self]
     #expect(decodedString2 == "foo")
 }
 
@@ -342,14 +341,13 @@ func tupleNestedDeep() throws {
 
     #expect(decoded.count == 3, "Top level should have 3 elements")
 
-    let topString = String.fromTuple(element: decoded[0])
+    let topString = try String.fromTuple(element: decoded[0])
     #expect(topString == "top", "First element should be 'top'")
 
-    let middleTuple = Tuple.fromTuple(element: decoded[1])
-    #expect(middleTuple != nil, "Second element should be a Tuple")
-    #expect(middleTuple?.count == 2, "Middle tuple should have 2 elements")
+    let middleTuple = try Tuple.fromTuple(element: decoded[1])
+    #expect(middleTuple.count == 2, "Middle tuple should have 2 elements")
 
-    let bottomString = String.fromTuple(element: decoded[2])
+    let bottomString = try String.fromTuple(element: decoded[2])
     #expect(bottomString == "bottom", "Third element should be 'bottom'")
 }
 
@@ -594,4 +592,44 @@ func tupleToTuple() throws {
 
     let (s1, i2, s3) = try Tuple.decode<String, Int, String>(from: encoded)
     #expect(decodedTuple == (s1, i2, s3))
+}
+
+@Test("fromTuple throws wrongElementType and isConvertible is false for the wrong element case")
+func tupleFromTupleWrongElementType() {
+    let element = TupleElement.string("text")
+
+    #expect(String.isConvertible(element: element))
+    #expect(!Int64.isConvertible(element: element))
+    #expect(throws: TupleError.self) { try Int64.fromTuple(element: element) }
+    #expect(throws: TupleError.self) { try Tuple("text")[0, as: Int.self] }
+    #expect(throws: TupleError.self) { try Tuple("text")[1, as: String.self] }
+}
+
+@Test("Int32 is not convertible from an out-of-range integer element")
+func tupleInt32OutOfRange() {
+    let element = TupleElement.int(Int64(Int32.max) + 1)
+
+    #expect(!Int32.isConvertible(element: element))
+    #expect(throws: TupleError.self) { try Int32.fromTuple(element: element) }
+    #expect(Int.isConvertible(element: element))
+}
+
+@Test("Optional elements encode nil as null and decode back")
+func tupleOptionalElements() throws {
+    let swiftTuple: (String?, Int?, String?) = ("first", nil, nil)
+    let tuple = Tuple(swiftTuple)
+    #expect(tuple.elements == [.string("first"), .null, .null])
+
+    let encoded = Tuple.encode(swiftTuple)
+    #expect(encoded == tuple.encode())
+
+    let (s1, i2, s3) = try Tuple.decode<String?, Int?, String?>(from: encoded)
+    #expect(s1 == "first")
+    #expect(i2 == nil)
+    #expect(s3 == nil)
+
+    // A present value is still decoded, and the wrong element case still throws.
+    #expect(try Optional<Int>.fromTuple(element: .int(5)) == 5)
+    #expect(!Optional<Int>.isConvertible(element: .string("x")))
+    #expect(throws: TupleError.self) { try Optional<Int>.fromTuple(element: .string("x")) }
 }
