@@ -25,6 +25,7 @@ public enum TupleError: Error, Sendable {
     case invalidEncoding
     case invalidDecoding(String)
     case unsupportedType
+    case wrongElementType
 }
 
 // MARK: Elements
@@ -213,8 +214,13 @@ public enum TupleElement: Sendable, Hashable, Equatable, Comparable {
 public protocol TupleElementConvertible {
     func tupleElement() -> TupleElement
 
-    /// return corresponding native type instance or `nil` if the element is not of the right case.
-    static func fromTuple(element: TupleElement) -> Self?
+    /// Whether `fromTuple(element:)` can convert the element: it has the right case and, if the
+    /// native type is narrower, a representable value.
+    static func isConvertible(element: TupleElement) -> Bool
+
+    /// Return the corresponding native type instance.
+    /// - Throws: `TupleError.wrongElementType` if `isConvertible(element:)` is false.
+    static func fromTuple(element: TupleElement) throws -> Self
 }
 
 extension TupleElement: TupleElementConvertible {
@@ -222,8 +228,38 @@ extension TupleElement: TupleElementConvertible {
         self
     }
 
-    public static func fromTuple(element: TupleElement) -> TupleElement? {
+    public static func isConvertible(element: TupleElement) -> Bool {
+        true
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> TupleElement {
         element
+    }
+}
+
+/// `nil` converts to and from the tuple `null` element.
+extension Optional: TupleElementConvertible where Wrapped: TupleElementConvertible {
+    public func tupleElement() -> TupleElement {
+        switch self {
+        case let .some(wrapped):
+            return wrapped.tupleElement()
+        case .none:
+            return .null
+        }
+    }
+
+    public static func isConvertible(element: TupleElement) -> Bool {
+        if case .null = element {
+            return true
+        }
+        return Wrapped.isConvertible(element: element)
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> Wrapped? {
+        if case .null = element {
+            return nil
+        }
+        return try Wrapped.fromTuple(element: element)
     }
 }
 
@@ -361,15 +397,17 @@ public struct Tuple: Sendable, Hashable, Equatable, Comparable, CustomStringConv
 }
 
 extension TupleElement {
-    public func convert<T: TupleElementConvertible>(_: T.Type) -> T? {
-        T.fromTuple(element: self)
+    public func convert<T: TupleElementConvertible>(_: T.Type) throws -> T {
+        try T.fromTuple(element: self)
     }
 }
 
 extension Tuple {
-    public subscript<T: TupleElementConvertible>(index: Int, as type: T.Type) -> T? {
-        guard index >= 0, index < elements.count else { return nil }
-        return elements[index].convert(type)
+    public subscript<T: TupleElementConvertible>(index: Int, as type: T.Type) -> T {
+        get throws {
+            guard index >= 0, index < elements.count else { throw TupleError.invalidTupleElement }
+            return try elements[index].convert(type)
+        }
     }
 }
 
@@ -380,13 +418,18 @@ extension String: TupleElementConvertible {
         .string(self)
     }
 
-    public static func fromTuple(element: TupleElement) -> String? {
-        switch element {
-        case let .string(s):
-            return s
-        default:
-            return nil
+    public static func isConvertible(element: TupleElement) -> Bool {
+        if case .string = element {
+            return true
         }
+        return false
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> String {
+        guard case let .string(s) = element else {
+            throw TupleError.wrongElementType
+        }
+        return s
     }
 }
 
@@ -437,13 +480,18 @@ extension FDB.Bytes: TupleElementConvertible {
         .bytes(self)
     }
 
-    public static func fromTuple(element: TupleElement) -> FDB.Bytes? {
-        switch element {
-        case let .bytes(b):
-            return b
-        default:
-            return nil
+    public static func isConvertible(element: TupleElement) -> Bool {
+        if case .bytes = element {
+            return true
         }
+        return false
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> FDB.Bytes {
+        guard case let .bytes(b) = element else {
+            throw TupleError.wrongElementType
+        }
+        return b
     }
 }
 
@@ -492,13 +540,18 @@ extension Bool: TupleElementConvertible {
         .bool(self)
     }
 
-    public static func fromTuple(element: TupleElement) -> Bool? {
-        switch element {
-        case let .bool(b):
-            return b
-        default:
-            return nil
+    public static func isConvertible(element: TupleElement) -> Bool {
+        if case .bool = element {
+            return true
         }
+        return false
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> Bool {
+        guard case let .bool(b) = element else {
+            throw TupleError.wrongElementType
+        }
+        return b
     }
 }
 
@@ -528,13 +581,18 @@ extension Float: TupleElementConvertible {
         .float(self)
     }
 
-    public static func fromTuple(element: TupleElement) -> Float? {
-        switch element {
-        case let .float(f):
-            return f
-        default:
-            return nil
+    public static func isConvertible(element: TupleElement) -> Bool {
+        if case .float = element {
+            return true
         }
+        return false
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> Float {
+        guard case let .float(f) = element else {
+            throw TupleError.wrongElementType
+        }
+        return f
     }
 }
 
@@ -577,13 +635,18 @@ extension Double: TupleElementConvertible {
         .double(self)
     }
 
-    public static func fromTuple(element: TupleElement) -> Double? {
-        switch element {
-        case let .double(d):
-            return d
-        default:
-            return nil
+    public static func isConvertible(element: TupleElement) -> Bool {
+        if case .double = element {
+            return true
         }
+        return false
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> Double {
+        guard case let .double(d) = element else {
+            throw TupleError.wrongElementType
+        }
+        return d
     }
 }
 
@@ -624,13 +687,18 @@ extension UUID: TupleElementConvertible {
         .uuid(self)
     }
 
-    public static func fromTuple(element: TupleElement) -> UUID? {
-        switch element {
-        case let .uuid(u):
-            return u
-        default:
-            return nil
+    public static func isConvertible(element: TupleElement) -> Bool {
+        if case .uuid = element {
+            return true
         }
+        return false
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> UUID {
+        guard case let .uuid(u) = element else {
+            throw TupleError.wrongElementType
+        }
+        return u
     }
 }
 
@@ -672,13 +740,18 @@ extension Versionstamp: TupleElementConvertible {
         .versionstamp(self)
     }
 
-    public static func fromTuple(element: TupleElement) -> Versionstamp? {
-        switch element {
-        case let .versionstamp(v):
-            return v
-        default:
-            return nil
+    public static func isConvertible(element: TupleElement) -> Bool {
+        if case .versionstamp = element {
+            return true
         }
+        return false
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> Versionstamp {
+        guard case let .versionstamp(v) = element else {
+            throw TupleError.wrongElementType
+        }
+        return v
     }
 }
 
@@ -730,13 +803,18 @@ extension Int64: TupleElementConvertible {
         .int(self)
     }
 
-    public static func fromTuple(element: TupleElement) -> Int64? {
-        switch element {
-        case let .int(i):
-            return i
-        default:
-            return nil
+    public static func isConvertible(element: TupleElement) -> Bool {
+        if case .int = element {
+            return true
         }
+        return false
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> Int64 {
+        guard case let .int(i) = element else {
+            throw TupleError.wrongElementType
+        }
+        return i
     }
 }
 
@@ -827,13 +905,18 @@ extension Tuple: TupleElementConvertible {
         .nested(self)
     }
 
-    public static func fromTuple(element: TupleElement) -> Tuple? {
-        switch element {
-        case let .nested(t):
-            return t
-        default:
-            return nil
+    public static func isConvertible(element: TupleElement) -> Bool {
+        if case .nested = element {
+            return true
         }
+        return false
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> Tuple {
+        guard case let .nested(t) = element else {
+            throw TupleError.wrongElementType
+        }
+        return t
     }
 }
 
@@ -874,13 +957,18 @@ extension Int: TupleElementConvertible {
         .int(Int64(self))
     }
 
-    public static func fromTuple(element: TupleElement) -> Int? {
-        switch element {
-        case let .int(i):
-            return Int(i)
-        default:
-            return nil
+    public static func isConvertible(element: TupleElement) -> Bool {
+        if case .int = element {
+            return true
         }
+        return false
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> Int {
+        guard case let .int(i) = element else {
+            throw TupleError.wrongElementType
+        }
+        return Int(i)
     }
 }
 
@@ -889,13 +977,18 @@ extension Int32: TupleElementConvertible {
         .int(Int64(self))
     }
 
-    public static func fromTuple(element: TupleElement) -> Int32? {
-        switch element {
-        case let .int(i):
-            return Int32(i)
-        default:
-            return nil
+    public static func isConvertible(element: TupleElement) -> Bool {
+        if case let .int(i) = element {
+            return Int32(exactly: i) != nil
         }
+        return false
+    }
+
+    public static func fromTuple(element: TupleElement) throws -> Int32 {
+        guard case let .int(i) = element, let result = Int32(exactly: i) else {
+            throw TupleError.wrongElementType
+        }
+        return result
     }
 }
 
@@ -1052,19 +1145,19 @@ extension Tuple {
         return Tuple(tupleElements).encode()
     }
 
-    public func convert<each T: TupleElementConvertible>(_ type:(repeat each T).Type) -> (repeat each T) {
+    public func convert<each T: TupleElementConvertible>(_ type:(repeat each T).Type) throws -> (repeat each T) {
         var i = 0
         func _next() -> TupleElement {
             let e = self[i]
             i += 1
             return e
         }
-        let st = (repeat (each T).fromTuple(element: _next())!)
+        let st = (repeat try (each T).fromTuple(element: _next()))
         return st
     }
 
     public static func decode<each T: TupleElementConvertible>(from bytes: FDB.Bytes, as type:(repeat each T).Type = (repeat each T).self) throws -> (repeat each T) {
         let t = try Tuple.decode(from: bytes)
-        return t.convert(type)
+        return try t.convert(type)
     }
 }

@@ -309,9 +309,9 @@ struct VersionstampTests {
         let decoded = try Tuple.decode(from: encoded)
 
         #expect(decoded.count == 3)
-        #expect(String.fromTuple(element: decoded[0]) == "prefix")
-        #expect(Versionstamp.fromTuple(element: decoded[1]) == original)
-        #expect(String.fromTuple(element: decoded[2]) == "suffix")
+        #expect(try String.fromTuple(element: decoded[0]) == "prefix")
+        #expect(try Versionstamp.fromTuple(element: decoded[1]) == original)
+        #expect(try String.fromTuple(element: decoded[2]) == "suffix")
     }
 
     @Test("Versionstamp roundtrip with incomplete versionstamp")
@@ -326,10 +326,10 @@ struct VersionstampTests {
         let decoded = try Tuple.decode(from: encoded)
 
         #expect(decoded.count == 1)
-        let decodedVS = Versionstamp.fromTuple(element: decoded[0])
+        let decodedVS = try Versionstamp.fromTuple(element: decoded[0])
         #expect(decodedVS == original)
-        #expect(decodedVS?.isComplete == false)
-        #expect(decodedVS?.userVersion == 123)
+        #expect(decodedVS.isComplete == false)
+        #expect(decodedVS.userVersion == 123)
     }
 
     @Test("Versionstamp roundtrip mixed tuple")
@@ -350,11 +350,11 @@ struct VersionstampTests {
         let decoded = try Tuple.decode(from: encoded)
 
         #expect(decoded.count == 5)
-        #expect(String.fromTuple(element: decoded[0]) == "string")
-        #expect(Int64.fromTuple(element: decoded[1]) == 12345)
-        #expect(Versionstamp.fromTuple(element: decoded[2]) == vs)
-        #expect(Bool.fromTuple(element: decoded[3]) == true)
-        #expect(FDB.Bytes.fromTuple(element: decoded[4]) == [0x01, 0x02, 0x03])
+        #expect(try String.fromTuple(element: decoded[0]) == "string")
+        #expect(try Int64.fromTuple(element: decoded[1]) == 12345)
+        #expect(try Versionstamp.fromTuple(element: decoded[2]) == vs)
+        #expect(try Bool.fromTuple(element: decoded[3]) == true)
+        #expect(try FDB.Bytes.fromTuple(element: decoded[4]) == [0x01, 0x02, 0x03])
     }
 
     @Test("Decode versionstamp with insufficient bytes throws error")
@@ -380,9 +380,9 @@ struct VersionstampTests {
         let decoded = try Tuple.decode(from: encoded)
 
         #expect(decoded.count == 3)
-        #expect(Versionstamp.fromTuple(element: decoded[0]) == vs1)
-        #expect(String.fromTuple(element: decoded[1]) == "middle")
-        #expect(Versionstamp.fromTuple(element: decoded[2]) == vs2)
+        #expect(try Versionstamp.fromTuple(element: decoded[0]) == vs1)
+        #expect(try String.fromTuple(element: decoded[1]) == "middle")
+        #expect(try Versionstamp.fromTuple(element: decoded[2]) == vs2)
     }
 
     @Test("Integration: Write and read versionstamped key")
@@ -436,7 +436,7 @@ struct VersionstampTests {
         let second = try await iterator.next()
         #expect(second == nil, "range should contain exactly one key")
         let readTuple = try Tuple.decode(from: try #require(first).0)
-        let vsComplete = Versionstamp.fromTuple(element: readTuple[1])
+        let vsComplete = try Versionstamp.fromTuple(element: readTuple[1])
         #expect(vsComplete == vsCommit, "versionstamp should match")
     }
 }
