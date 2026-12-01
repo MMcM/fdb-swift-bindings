@@ -121,6 +121,35 @@ func tupleDouble() throws {
     #expect(offset == encoded.count, "Offset should advance to end of encoded data")
 }
 
+@Test("Float tuple encoding orders negative before positive values")
+func tupleFloatOrdering() {
+    // Ascending by numeric value; -0.0 sorts immediately before +0.0.
+    let ascending: [Float] = [
+        -.infinity, -Float.greatestFiniteMagnitude, -1000.5, -1, -Float.leastNormalMagnitude,
+        -Float.leastNonzeroMagnitude, -0.0, 0.0, Float.leastNonzeroMagnitude,
+        Float.leastNormalMagnitude, 1, 1000.5, Float.greatestFiniteMagnitude, .infinity,
+    ]
+    let encoded = ascending.map { Tuple($0).encode() }
+
+    for (lower, higher) in zip(encoded, encoded.dropFirst()) {
+        #expect(lower.lexicographicallyPrecedes(higher), "\(lower) should sort before \(higher)")
+    }
+}
+
+@Test("Double tuple encoding orders negative before positive values")
+func tupleDoubleOrdering() {
+    let ascending: [Double] = [
+        -.infinity, -Double.greatestFiniteMagnitude, -1000.5, -1, -Double.leastNormalMagnitude,
+        -Double.leastNonzeroMagnitude, -0.0, 0.0, Double.leastNonzeroMagnitude,
+        Double.leastNormalMagnitude, 1, 1000.5, Double.greatestFiniteMagnitude, .infinity,
+    ]
+    let encoded = ascending.map { Tuple($0).encode() }
+
+    for (lower, higher) in zip(encoded, encoded.dropFirst()) {
+        #expect(lower.lexicographicallyPrecedes(higher), "\(lower) should sort before \(higher)")
+    }
+}
+
 @Test("TupleUUID encoding and decoding")
 func tupleUUID() throws {
     let testUUID = UUID()
