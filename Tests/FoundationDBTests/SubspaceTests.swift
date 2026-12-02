@@ -29,9 +29,15 @@ struct SubspaceTests {
         #expect(!subspace.prefix.isEmpty)
     }
 
+    @Test("Subspace init(tuple:) uses the tuple encoding as prefix")
+    func subspaceFromTuple() {
+        let tuple = Tuple("test", 1)
+        #expect(Subspace(tuple: tuple) == Subspace(prefix: tuple.encode()))
+    }
+
     @Test("Nested subspace prefix includes root prefix")
     func nestedSubspace() {
-        let root = Subspace(prefix: Tuple("test").encode())
+        let root = Subspace(tuple: Tuple("test"))
         let nested = root.subspace(Int64(1), "child")
 
         #expect(nested.prefix.starts(with: root.prefix))
@@ -40,19 +46,20 @@ struct SubspaceTests {
 
     @Test("Encode/decode preserves subspace prefix")
     func encodeDecode() throws {
-        let subspace = Subspace(prefix: Tuple("test").encode())
+        let subspace = Subspace(tuple: Tuple("test"))
         let tuple = Tuple("key", Int64(123))
 
         let encoded = subspace.encode(tuple)
-        _ = try subspace.decode(encoded)
+        let decoded = try subspace.decode(encoded)
 
         // Verify the encoded key has the subspace prefix
         #expect(encoded.starts(with: subspace.prefix))
+        #expect(decoded == tuple)
     }
 
     @Test("Range returns correct begin and end keys")
     func range() {
-        let subspace = Subspace(prefix: Tuple("test").encode())
+        let subspace = Subspace(tuple: Tuple("test"))
         let (begin, end) = subspace.range()
 
         // Begin should be prefix + 0x00
@@ -155,7 +162,7 @@ struct SubspaceTests {
 
     @Test("Contains checks if key belongs to subspace")
     func contains() {
-        let subspace = Subspace(prefix: Tuple("test").encode())
+        let subspace = Subspace(tuple: Tuple("test"))
         let tuple = Tuple("key")
         let key = subspace.encode(tuple)
 
