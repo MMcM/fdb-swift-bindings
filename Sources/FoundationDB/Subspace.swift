@@ -93,6 +93,12 @@ public struct Subspace: Sendable, Hashable, Equatable {
         self.prefix = prefix
     }
 
+    /// Create a subspace whose prefix is the encoding of a tuple
+    /// - Parameter tuple: The tuple to encode as the prefix
+    public init(tuple: Tuple) {
+        self.init(prefix: tuple.encode())
+    }
+
     // MARK: - Subspace Creation
 
     /// Create a nested subspace by appending tuple elements
@@ -202,7 +208,7 @@ public struct Subspace: Sendable, Hashable, Equatable {
 
     // MARK: - Range Operations
 
-    /// Get the range for scanning all keys in this subspace
+    /// Get the range for scanning all keys strictly inside this subspace
     ///
     /// The range is defined as `[prefix + 0x00, prefix + 0xFF)`, which:
     /// - Includes all keys that start with the subspace prefix and have additional bytes
