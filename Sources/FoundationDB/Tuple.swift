@@ -267,7 +267,7 @@ extension Optional: TupleElementConvertible where Wrapped: TupleElementConvertib
 protocol TupleCodable {
     var encodedTupleCount: Int { get }
     func encodeTuple(into: inout FDB.Bytes)
-    static func decodeTuple<B: Collection<UInt8>>(from: B, at: inout B.Index, typeCode: UInt8) throws -> Self
+    static func decodeTuple<B: Collection<UInt8>>(from: B, at: inout B.Index, typeCode: UInt8) throws(TupleError) -> Self
 }
 
 // MARK: Tuple object
@@ -317,12 +317,12 @@ public struct Tuple: Sendable, Hashable, Equatable, Comparable, CustomStringConv
         return encoded
     }
 
-    public static func decode<B: Collection<UInt8>>(from bytes: B) throws -> Self {
+    public static func decode<B: Collection<UInt8>>(from bytes: B) throws(TupleError) -> Self {
         var offset = bytes.startIndex
         return try decode(from: bytes, at: &offset, nested: false)
     }
 
-    static func decode<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, nested: Bool) throws -> Self {
+    static func decode<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, nested: Bool) throws(TupleError) -> Self {
         var elements: [TupleElement] = []
 
         while offset != bytes.endIndex {
@@ -452,7 +452,7 @@ extension String: TupleCodable {
         encoded.append(0x00)
     }
 
-    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws -> String {
+    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws(TupleError) -> String {
         var decoded = FDB.Bytes()
 
         while offset != bytes.endIndex {
@@ -515,7 +515,7 @@ extension FDB.Bytes: TupleCodable {
         encoded.append(0x00)
     }
 
-    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws -> FDB.Bytes {
+    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws(TupleError) -> FDB.Bytes {
         var decoded = FDB.Bytes()
 
         while offset != bytes.endIndex {
@@ -567,7 +567,7 @@ extension Bool: TupleCodable {
         encoded.append(self ? TupleTypeCode.boolTrue.rawValue : TupleTypeCode.boolFalse.rawValue)
     }
 
-    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws -> Bool {
+    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws(TupleError) -> Bool {
         switch typeCode {
         case TupleTypeCode.boolTrue.rawValue:
             return true
@@ -615,7 +615,7 @@ extension Float: TupleCodable {
         }
     }
 
-    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws -> Float {
+    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws(TupleError) -> Float {
         var offset4 = offset
         guard bytes.formIndex(&offset4, offsetBy: 4, limitedBy: bytes.endIndex) else {
             throw TupleError.invalidDecoding("Not enough bytes for Float")
@@ -667,7 +667,7 @@ extension Double: TupleCodable {
         }
     }
 
-    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws -> Double {
+    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws(TupleError) -> Double {
         var offset8 = offset
         guard bytes.formIndex(&offset8, offsetBy: 8, limitedBy: bytes.endIndex) else {
             throw TupleError.invalidDecoding("Not enough bytes for Double")
@@ -718,7 +718,7 @@ extension UUID: TupleCodable {
         ])
     }
 
-    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws -> UUID {
+    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws(TupleError) -> UUID {
         var offset16 = offset
         guard bytes.formIndex(&offset16, offsetBy: 16, limitedBy: bytes.endIndex) else {
             throw TupleError.invalidDecoding("Not enough bytes for UUID")
@@ -768,7 +768,7 @@ extension Versionstamp: TupleCodable {
         encoded.append(contentsOf: toBytes())
     }
 
-    public static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws -> Versionstamp {
+    public static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws(TupleError) -> Versionstamp {
         var offsetV = offset
         guard bytes.formIndex(&offsetV, offsetBy: Versionstamp.totalSize, limitedBy: bytes.endIndex) else {
             throw TupleError.invalidDecoding("Not enough bytes for versionstamp")
@@ -861,7 +861,7 @@ extension Int64: TupleCodable {
         }
     }
 
-    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws -> Int64 {
+    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws(TupleError) -> Int64 {
         if typeCode == TupleTypeCode.intZero.rawValue {
             return 0
         }
@@ -950,7 +950,7 @@ extension Tuple: TupleCodable {
         encoded.append(0x00)
     }
 
-    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws -> Tuple {
+    static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws(TupleError) -> Tuple {
         return try decode(from: bytes, at: &offset, nested: true)
     }
 }

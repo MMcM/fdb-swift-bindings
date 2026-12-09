@@ -121,7 +121,7 @@ public struct Versionstamp: Sendable, Hashable, Equatable, Comparable, CustomStr
     /// - Parameter bytes: 12-byte array
     /// - Returns: Versionstamp
     /// - Throws: `TupleError.invalidEncoding` if bytes length is not 12
-    public static func fromBytes(_ bytes: FDB.Bytes) throws -> Versionstamp {
+    public static func fromBytes(_ bytes: FDB.Bytes) throws(TupleError) -> Versionstamp {
         guard bytes.count == totalSize else {
             throw TupleError.invalidEncoding
         }
