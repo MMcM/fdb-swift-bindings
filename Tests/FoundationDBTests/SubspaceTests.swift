@@ -35,6 +35,23 @@ struct SubspaceTests {
         #expect(Subspace(tuple: tuple) == Subspace(prefix: tuple.encode()))
     }
 
+    @Test("decode converts a key straight to a Swift tuple")
+    func decodeToSwiftTuple() throws {
+        let subspace = Subspace(prefix: Tuple("users").encode())
+        let key = subspace.encode("alice", 42)
+
+        let (name, id) = try subspace.decode(key, as: (String, Int).self)
+        #expect(name == "alice")
+        #expect(id == 42)
+
+        let inferred: (String, Int) = try subspace.decode(key)
+        #expect(inferred == ("alice", 42))
+
+        #expect(throws: TupleError.self) { try subspace.decode(key, as: (String, Int, Int).self) }
+        #expect(throws: TupleError.self) { try subspace.decode(key, as: (Int, Int).self) }
+        #expect(throws: TupleError.self) { try Subspace(prefix: [0x01]).decode(key, as: (String, Int).self) }
+    }
+
     @Test("Nested subspace prefix includes root prefix")
     func nestedSubspace() {
         let root = Subspace(tuple: Tuple("test"))

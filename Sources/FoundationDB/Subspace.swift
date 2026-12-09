@@ -188,6 +188,18 @@ public struct Subspace: Sendable, Hashable, Equatable {
         return try Tuple.decode(from: key.dropFirst(prefix.count))
     }
 
+    /// Decode a key into a Swift tuple of native types, removing this subspace's prefix
+    /// - Parameters:
+    ///   - key: The key to decode
+    ///   - type: The Swift tuple type to produce, such as `(String, Int).self`
+    /// - Throws: `TupleError` if the prefix does not match, the element count differs from `type`,
+    ///   or an element cannot be converted.
+    public func decode<B: Collection<UInt8>, each T: TupleElementConvertible>(
+        _ key: B, as type: (repeat each T).Type = (repeat each T).self
+    ) throws -> (repeat each T) {
+        try decode(key).convert(type)
+    }
+
     /// Check if a key belongs to this subspace
     /// - Parameter key: The key to check
     /// - Returns: true if the key starts with this subspace's prefix
