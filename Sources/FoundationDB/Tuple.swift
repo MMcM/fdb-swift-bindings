@@ -471,7 +471,10 @@ extension String: TupleCodable {
             }
         }
 
-        return String(bytes: decoded, encoding: .utf8)!
+        guard let string = String(bytes: decoded, encoding: .utf8) else {
+            throw TupleError.invalidDecoding("Invalid UTF8")
+        }
+        return string
     }
 }
 
