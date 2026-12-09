@@ -649,3 +649,63 @@ func tupleDecodeUnterminated() throws {
     let tuple = Tuple("a", Tuple("b"), FDB.Bytes([0x00, 0x01]))
     #expect(try Tuple.decode(from: tuple.encode()) == tuple)
 }
+
+@Test("Int64 decoding throws when the integer does not fit")
+func tupleInt64DecodeOutOfRange() throws {
+    let tooLarge: [FDB.Bytes] = [
+        // Positive 8-byte magnitude above Int64.max.
+        [TupleTypeCode.intZero.rawValue + 8, 0x80, 0, 0, 0, 0, 0, 0, 0],
+        // 9-byte integers in both directions.
+        [TupleTypeCode.positiveIntEnd.rawValue, 0x09, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+        [TupleTypeCode.negativeIntStart.rawValue, 0x09, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+    ]
+    for encoded in tooLarge {
+        var offset = 1
+        #expect(throws: TupleError.self) {
+            try Int64.decodeTuple(from: encoded, at: &offset, typeCode: encoded[0])
+        }
+    }
+
+    // The extremes that do fit still decode.
+    for value in [Int64.max, Int64.min + 1] {
+        let encoded = Tuple(value).encode()
+        #expect(try Tuple.decode(from: encoded) == Tuple(value))
+    }
+}
+
+@Test("Int64 8-byte negative encoding matches the tuple specification")
+func tupleInt64EightByteNegative() throws {
+    // Negative n-byte integers store value + (2^(8n) - 1), so 8-byte ones store value + 2^64 - 1.
+    let cases: [(value: Int64, encoded: FDB.Bytes)] = [
+        (Int64.min, [0x0C, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
+        (Int64.min + 1, [0x0C, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]),
+        (-(Int64(1) << 56), [0x0C, 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
+    ]
+
+    for (value, expected) in cases {
+        var encoded = FDB.Bytes()
+        value.encodeTuple(into: &encoded)
+        #expect(encoded == expected, "encoding of \(value)")
+        #expect(value.encodedTupleCount == encoded.count)
+
+        var offset = 1
+        #expect(try Int64.decodeTuple(from: encoded, at: &offset, typeCode: encoded[0]) == value)
+        #expect(offset == encoded.count)
+    }
+
+    // Ordering is preserved across the 7-byte to 8-byte boundary and at the extremes.
+    let ascending: [Int64] = [Int64.min, Int64.min + 1, -(Int64(1) << 56), -(Int64(1) << 56) + 1, -1, 0, 1, Int64.max]
+    let encoded = ascending.map { Tuple($0).encode() }
+    for (lower, higher) in zip(encoded, encoded.dropFirst()) {
+        #expect(lower.lexicographicallyPrecedes(higher))
+    }
+
+    // Out-of-range stored values: 0x7FFF...FE would decode below Int64.min, and 0xFFFF...FF is zero.
+    for bad: FDB.Bytes in [[0x0C, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE],
+                           [0x0C, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]] {
+        var offset = 1
+        #expect(throws: TupleError.self) {
+            try Int64.decodeTuple(from: bad, at: &offset, typeCode: bad[0])
+        }
+    }
+}

@@ -844,7 +844,7 @@ extension Int64: TupleCodable {
         if self == 0 {
             return 1
         } else {
-            return bisectLeft(UInt64((self < 0) ? -self : self)) + 1
+            return bisectLeft(magnitude) + 1
         }
     }
 
@@ -859,7 +859,7 @@ extension Int64: TupleCodable {
                 encoded.append(contentsOf: bytes.suffix(n))
             }
         } else {
-            let n = bisectLeft(UInt64(-self))
+            let n = bisectLeft(magnitude)
             encoded.append(TupleTypeCode.intZero.rawValue - UInt8(n))
 
             if n < 8 {
@@ -869,8 +869,8 @@ extension Int64: TupleCodable {
                     encoded.append(contentsOf: bytes.suffix(n))
                 }
             } else {
-                // n == 8 case
-                let offset = UInt64(bitPattern: self)
+                // n == 8: sizeLimits[8] is 2^64 - 1, so the offset is self + 2^64 - 1.
+                let offset = UInt64(bitPattern: self) &- 1
                 let bigEndianValue = offset.bigEndian
                 withUnsafeBytes(of: bigEndianValue) { bytes in
                     encoded.append(contentsOf: bytes)
@@ -890,6 +890,9 @@ extension Int64: TupleCodable {
             n = -n
             neg = true
         }
+        guard n <= 8 else {
+            throw TupleError.invalidDecoding("Integer does not fit in Int64")
+        }
 
         var offsetN = offset
         guard bytes.formIndex(&offsetN, offsetBy: n, limitedBy: bytes.endIndex) else {
@@ -905,18 +908,23 @@ extension Int64: TupleCodable {
             ret = (ret << 8) | Int64(byte)
         }
 
+        // With 8 bytes, the shifts above wrap, so the sign bit shows an out-of-range magnitude.
         if neg {
             if n == 8 {
-                return ret
+                // Inverse of the encoder's offset; the result must be negative.
+                let value = ret &+ 1
+                guard value < 0 else {
+                    throw TupleError.invalidDecoding("Integer does not fit in Int64")
+                }
+                return value
             } else {
                 return ret - Int64(sizeLimits[n])
             }
         }
 
-        if ret > 0 {
-            return ret
+        guard ret >= 0 else {
+            throw TupleError.invalidDecoding("Integer does not fit in Int64")
         }
-
         return ret
     }
 }
