@@ -709,3 +709,13 @@ func tupleInt64EightByteNegative() throws {
         }
     }
 }
+
+@Test("Tuple.convert throws when the element count does not match")
+func tupleConvertWrongElementCount() throws {
+    let tuple = Tuple("a", 1, "b")
+
+    #expect(try tuple.convert((String, Int, String).self) == ("a", 1, "b"))
+    #expect(throws: TupleError.self) { try tuple.convert((String, Int).self) }
+    #expect(throws: TupleError.self) { try tuple.convert((String, Int, String, Int).self) }
+    #expect(throws: TupleError.self) { try Tuple.decode(from: tuple.encode(), as: (String, Int).self) }
+}

@@ -26,6 +26,7 @@ public enum TupleError: Error, Sendable {
     case invalidDecoding(String)
     case unsupportedType
     case wrongElementType
+    case wrongElementCount(expected: Int, actual: Int)
 }
 
 // MARK: Elements
@@ -1175,6 +1176,14 @@ extension Tuple {
     }
 
     public func convert<each T: TupleElementConvertible>(_ type:(repeat each T).Type) throws -> (repeat each T) {
+        var expected = 0
+        for _ in repeat (each T).self {
+            expected += 1
+        }
+        guard elements.count == expected else {
+            throw TupleError.wrongElementCount(expected: expected, actual: elements.count)
+        }
+
         var i = 0
         func _next() -> TupleElement {
             let e = self[i]
