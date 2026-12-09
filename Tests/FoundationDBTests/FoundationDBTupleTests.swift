@@ -633,3 +633,19 @@ func tupleOptionalElements() throws {
     #expect(!Optional<Int>.isConvertible(element: .string("x")))
     #expect(throws: TupleError.self) { try Optional<Int>.fromTuple(element: .string("x")) }
 }
+
+@Test("Decoding throws when the end is reached before the terminator")
+func tupleDecodeUnterminated() throws {
+    let unterminated: [FDB.Bytes] = [
+        [TupleTypeCode.string.rawValue, 0x61],
+        [TupleTypeCode.bytes.rawValue, 0x61],
+        [TupleTypeCode.nested.rawValue, TupleTypeCode.string.rawValue, 0x61, 0x00],
+    ]
+    for encoded in unterminated {
+        #expect(throws: TupleError.self) { try Tuple.decode(from: encoded) }
+    }
+
+    // Terminated forms still decode, including a terminator in the last byte.
+    let tuple = Tuple("a", Tuple("b"), FDB.Bytes([0x00, 0x01]))
+    #expect(try Tuple.decode(from: tuple.encode()) == tuple)
+}

@@ -324,6 +324,7 @@ public struct Tuple: Sendable, Hashable, Equatable, Comparable, CustomStringConv
 
     static func decode<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, nested: Bool) throws(TupleError) -> Self {
         var elements: [TupleElement] = []
+        var terminated = false
 
         while offset != bytes.endIndex {
             let typeCode = bytes[offset]
@@ -333,6 +334,7 @@ public struct Tuple: Sendable, Hashable, Equatable, Comparable, CustomStringConv
                 if offset != bytes.endIndex && bytes[offset] == 0xFF {
                     offset = bytes.index(after: offset)
                 } else {
+                    terminated = true
                     break
                 }
             }
@@ -370,6 +372,10 @@ public struct Tuple: Sendable, Hashable, Equatable, Comparable, CustomStringConv
             default:
                 throw TupleError.invalidDecoding("Unknown type code: \(typeCode)")
             }
+        }
+
+        guard terminated || !nested else {
+            throw TupleError.invalidDecoding("Unterminated nested tuple")
         }
 
         return Self(elements)
@@ -454,6 +460,7 @@ extension String: TupleCodable {
 
     static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws(TupleError) -> String {
         var decoded = FDB.Bytes()
+        var terminated = false
 
         while offset != bytes.endIndex {
             let byte = bytes[offset]
@@ -464,11 +471,16 @@ extension String: TupleCodable {
                     offset = bytes.index(after: offset)
                     decoded.append(0x00)
                 } else {
+                    terminated = true
                     break
                 }
             } else {
                 decoded.append(byte)
             }
+        }
+
+        guard terminated else {
+            throw TupleError.invalidDecoding("Unterminated string")
         }
 
         guard let string = String(bytes: decoded, encoding: .utf8) else {
@@ -517,6 +529,7 @@ extension FDB.Bytes: TupleCodable {
 
     static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws(TupleError) -> FDB.Bytes {
         var decoded = FDB.Bytes()
+        var terminated = false
 
         while offset != bytes.endIndex {
             let byte = bytes[offset]
@@ -527,11 +540,16 @@ extension FDB.Bytes: TupleCodable {
                     offset = bytes.index(after: offset)
                     decoded.append(0x00)
                 } else {
+                    terminated = true
                     break
                 }
             } else {
                 decoded.append(byte)
             }
+        }
+
+        guard terminated else {
+            throw TupleError.invalidDecoding("Unterminated byte string")
         }
 
         return decoded
