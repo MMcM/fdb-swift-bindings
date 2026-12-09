@@ -131,7 +131,7 @@ struct VersionstampTests {
 
     @Test("Versionstamp encodeTuple")
     func testEncodeTuple() {
-        let vs = Versionstamp.incomplete(userVersion: 0)
+        let vs = Versionstamp(transactionVersion: [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A], userVersion: 0)
         var encoded = FDB.Bytes()
         vs.encodeTuple(into: &encoded)
 
@@ -142,7 +142,7 @@ struct VersionstampTests {
 
     @Test("Versionstamp decodeTuple")
     func testDecodeTuple() throws {
-        let vs = Versionstamp.incomplete(userVersion: 42)
+        let vs = Versionstamp(transactionVersion: [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A], userVersion: 42)
         var encoded = FDB.Bytes()
         vs.encodeTuple(into: &encoded)
 
@@ -151,6 +151,14 @@ struct VersionstampTests {
 
         #expect(decoded == vs)
         #expect(offset == 13)
+    }
+
+    @Test("Versionstamp encodeTuple rejects an incomplete versionstamp")
+    func testEncodeTupleIncompleteIsFatal() async {
+        await #expect(processExitsWith: .failure) {
+            var encoded = FDB.Bytes()
+            Versionstamp.incomplete(userVersion: 0).encodeTuple(into: &encoded)
+        }
     }
 
     // MARK: - Tuple.encodeWithVersionstamp() Tests
@@ -194,8 +202,12 @@ struct VersionstampTests {
         let key = Array(packed.dropLast(4))
         let offset = Int(Array(packed.suffix(4)).withUnsafeBytes { $0.load(as: UInt32.self).littleEndian })
 
-        // The key is the plain encoding, and the offset points at the placeholder.
-        #expect(key == prefix + tuple.encode())
+        // The offset points at the placeholder, and the user version follows it.
+        let expectedKey: FDB.Bytes = prefix + Tuple("a").encode()
+            + [TupleTypeCode.nested.rawValue, 0x00, 0xFF, TupleTypeCode.nested.rawValue, TupleTypeCode.versionstamp.rawValue]
+            + FDB.Bytes(repeating: 0xFF, count: 10) + [0x00, 0x07, 0x00, 0x00]
+            + Tuple("z").encode()
+        #expect(key == expectedKey)
         #expect(key[offset - 1] == TupleTypeCode.versionstamp.rawValue)
         #expect(Array(key[offset..<offset + 10]) == Array(repeating: 0xFF, count: 10))
     }
@@ -319,8 +331,8 @@ struct VersionstampTests {
         let original = Versionstamp.incomplete(userVersion: 123)
         let tuple = Tuple(original)
 
-        // Encode
-        let encoded = tuple.encode()
+        // Encode without the trailing offset.
+        let encoded = Array(try tuple.encodeWithVersionstamp().dropLast(4))
 
         // Decode
         let decoded = try Tuple.decode(from: encoded)
@@ -369,7 +381,7 @@ struct VersionstampTests {
 
     @Test("Multiple versionstamps roundtrip")
     func testMultipleVersionstampsRoundtrip() throws {
-        let vs1 = Versionstamp.incomplete(userVersion: 1)
+        let vs1 = Versionstamp(transactionVersion: [0x0A, 0x09, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01], userVersion: 1)
         let vs2 = Versionstamp(
             transactionVersion: [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A],
             userVersion: 2

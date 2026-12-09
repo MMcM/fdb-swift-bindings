@@ -308,7 +308,7 @@ struct SubspaceTests {
 
         let key = Array(packed.dropLast(4))
         let offset = Int(Array(packed.suffix(4)).withUnsafeBytes { $0.load(as: UInt32.self).littleEndian })
-        #expect(key == subspace.encode(tuple))
+        #expect(key.starts(with: subspace.prefix + Tuple("id").encode()))
         #expect(key[offset - 1] == TupleTypeCode.versionstamp.rawValue)
         #expect(Array(key[offset..<offset + 10]) == Array(repeating: 0xFF, count: 10))
     }

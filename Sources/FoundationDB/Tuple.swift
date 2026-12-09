@@ -783,6 +783,14 @@ extension Versionstamp: TupleCodable {
     }
 
     func encodeTuple(into encoded: inout FDB.Bytes) {
+        guard isComplete else {
+            fatalError("Incomplete versionstamp cannot be encoded; use Tuple.encodeWithVersionstamp")
+        }
+        encodeIncludingIncomplete(into: &encoded)
+    }
+
+    /// Encodes without the completeness check, for `Tuple.encodeWithVersionstamp`.
+    func encodeIncludingIncomplete(into encoded: inout FDB.Bytes) {
         encoded.append(TupleTypeCode.versionstamp.rawValue)
         encoded.append(contentsOf: toBytes())
     }
@@ -1100,7 +1108,7 @@ extension Tuple {
                         position = encoded.count + 1  // skip type code (0x33)
                     }
                 }
-                element.encode(into: &encoded)
+                vs.encodeIncludingIncomplete(into: &encoded)
             case let .nested(t):
                 encoded.append(TupleTypeCode.nested.rawValue)
                 t.encodeElementsTrackingVersionstamps(
