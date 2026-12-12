@@ -677,13 +677,12 @@ extension Float: TupleCodable {
             throw TupleError.invalidDecoding("Not enough bytes for Float")
         }
 
-        let floatBytes = Array(bytes[offset ..< offset4])
+        var orderedBitPattern: UInt32 = 0
+        for byte in bytes[offset ..< offset4] {
+            orderedBitPattern = (orderedBitPattern << 8) | UInt32(byte)
+        }
         offset = offset4
 
-        let bigEndianValue = floatBytes.withUnsafeBytes { bytes in
-            bytes.load(as: UInt32.self)
-        }
-        let orderedBitPattern = UInt32(bigEndian: bigEndianValue)
         let bitPattern = (orderedBitPattern & (1 << 31) == 0) ? (~orderedBitPattern) : (orderedBitPattern ^ (1 << 31))
         return Float(bitPattern: bitPattern)
     }
@@ -729,13 +728,12 @@ extension Double: TupleCodable {
             throw TupleError.invalidDecoding("Not enough bytes for Double")
         }
 
-        let doubleBytes = Array(bytes[offset ..< offset8])
+        var orderedBitPattern: UInt64 = 0
+        for byte in bytes[offset ..< offset8] {
+            orderedBitPattern = (orderedBitPattern << 8) | UInt64(byte)
+        }
         offset = offset8
 
-        let bigEndianValue = doubleBytes.withUnsafeBytes { bytes in
-            bytes.load(as: UInt64.self)
-        }
-        let orderedBitPattern = UInt64(bigEndian: bigEndianValue)
         let bitPattern = (orderedBitPattern & (1 << 63) == 0) ? (~orderedBitPattern) : (orderedBitPattern ^ (1 << 63))
         return Double(bitPattern: bitPattern)
     }
@@ -780,17 +778,11 @@ extension UUID: TupleCodable {
             throw TupleError.invalidDecoding("Not enough bytes for UUID")
         }
 
-        let uuidBytes = Array(bytes[offset ..< offset16])
+        var uuid: uuid_t = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        withUnsafeMutableBytes(of: &uuid) { $0.copyBytes(from: bytes[offset ..< offset16]) }
         offset = offset16
 
-        let uuidTuple = (
-            uuidBytes[0], uuidBytes[1], uuidBytes[2], uuidBytes[3],
-            uuidBytes[4], uuidBytes[5], uuidBytes[6], uuidBytes[7],
-            uuidBytes[8], uuidBytes[9], uuidBytes[10], uuidBytes[11],
-            uuidBytes[12], uuidBytes[13], uuidBytes[14], uuidBytes[15]
-        )
-
-        return UUID(uuid: uuidTuple)
+        return UUID(uuid: uuid)
     }
 }
 
@@ -829,7 +821,7 @@ extension Versionstamp: TupleCodable {
     /// Encodes without the completeness check, for `Tuple.encodeWithVersionstamp`.
     func encodeIncludingIncomplete(into encoded: inout FDB.Bytes) {
         encoded.append(TupleTypeCode.versionstamp.rawValue)
-        encoded.append(contentsOf: toBytes())
+        appendBytes(to: &encoded)
     }
 
     public static func decodeTuple<B: Collection<UInt8>>(from bytes: B, at offset: inout B.Index, typeCode: UInt8) throws(TupleError) -> Versionstamp {
@@ -838,10 +830,9 @@ extension Versionstamp: TupleCodable {
             throw TupleError.invalidDecoding("Not enough bytes for versionstamp")
         }
 
-        let versionstampBytes = Array(bytes[offset..<offsetV])
+        let versionstamp = try Versionstamp.fromBytes(bytes[offset..<offsetV])
         offset = offsetV
-
-        return try Versionstamp.fromBytes(versionstampBytes)
+        return versionstamp
     }
 }
 
@@ -945,14 +936,11 @@ extension Int64: TupleCodable {
             throw TupleError.invalidDecoding("Not enough bytes for integer")
         }
 
-        var bp = [UInt8](repeating: 0, count: 8)
-        bp.replaceSubrange((8 - n) ..< 8, with: bytes[offset..<offsetN])
-        offset = offsetN
-
         var ret: Int64 = 0
-        for byte in bp {
+        for byte in bytes[offset..<offsetN] {
             ret = (ret << 8) | Int64(byte)
         }
+        offset = offsetN
 
         // With 8 bytes, the shifts above wrap, so the sign bit shows an out-of-range magnitude.
         if neg {

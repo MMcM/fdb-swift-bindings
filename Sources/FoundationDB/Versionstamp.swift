@@ -109,35 +109,39 @@ public struct Versionstamp: Sendable, Hashable, Equatable, Comparable, CustomStr
     /// Convert to 12-byte representation
     /// - Returns: 12-byte array (10 bytes transaction version + 2 bytes user version, big-endian)
     public func toBytes() -> FDB.Bytes {
-        var bytes = transactionVersion ?? Self.incompletePlaceholder
+        var bytes = FDB.Bytes()
+        bytes.reserveCapacity(Self.totalSize)
+        appendBytes(to: &bytes)
+        return bytes
+    }
 
+    /// Appends the 12-byte representation without an intermediate array.
+    func appendBytes(to bytes: inout FDB.Bytes) {
+        bytes.append(contentsOf: transactionVersion ?? Self.incompletePlaceholder)
         // User version is stored as big-endian
         withUnsafeBytes(of: userVersion.bigEndian) { bytes.append(contentsOf: $0) }
-
-        return bytes
     }
 
     /// Create from 12-byte representation
     /// - Parameter bytes: 12-byte array
     /// - Returns: Versionstamp
     /// - Throws: `TupleError.invalidEncoding` if bytes length is not 12
-    public static func fromBytes(_ bytes: FDB.Bytes) throws(TupleError) -> Versionstamp {
+    public static func fromBytes<B: Collection<UInt8>>(_ bytes: B) throws(TupleError) -> Versionstamp {
         guard bytes.count == totalSize else {
             throw TupleError.invalidEncoding
         }
 
-        let trVersionBytes = Array(bytes.prefix(transactionVersionSize))
-        let userVersionBytes = bytes.suffix(userVersionSize)
-
-        let userVersion = userVersionBytes.withUnsafeBytes {
-            $0.load(as: UInt16.self).bigEndian
+        let trVersionBytes = bytes.prefix(transactionVersionSize)
+        var userVersion: UInt16 = 0
+        for byte in bytes.suffix(userVersionSize) {
+            userVersion = (userVersion << 8) | UInt16(byte)
         }
 
         // Check if transaction version is incomplete (all 0xFF)
-        let isIncomplete = trVersionBytes == incompletePlaceholder
+        let isIncomplete = trVersionBytes.allSatisfy { $0 == 0xFF }
 
         return Versionstamp(
-            transactionVersion: isIncomplete ? nil : trVersionBytes,
+            transactionVersion: isIncomplete ? nil : Array(trVersionBytes),
             userVersion: userVersion
         )
     }
