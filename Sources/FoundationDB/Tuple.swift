@@ -20,13 +20,50 @@
 
 import Foundation
 
-public enum TupleError: Error, Sendable {
-    case invalidTupleElement
-    case invalidEncoding
-    case invalidDecoding(String)
-    case unsupportedType
-    case wrongElementType
-    case wrongElementCount(expected: Int, actual: Int)
+public struct TupleError: Error, Sendable, Hashable, CustomStringConvertible {
+    // Private so that adding an error is not an API change.
+    private enum Code: Sendable, Hashable {
+        case invalidTupleElement
+        case invalidEncoding
+        case invalidDecoding(String)
+        case unsupportedType
+        case wrongElementType
+        case wrongElementCount(expected: Int, actual: Int)
+    }
+
+    private let code: Code
+
+    private init(_ code: Code) {
+        self.code = code
+    }
+
+    public static let invalidTupleElement = TupleError(.invalidTupleElement)
+    public static let invalidEncoding = TupleError(.invalidEncoding)
+    public static func invalidDecoding(_ message: String) -> TupleError {
+        TupleError(.invalidDecoding(message))
+    }
+    public static let unsupportedType = TupleError(.unsupportedType)
+    public static let wrongElementType = TupleError(.wrongElementType)
+    public static func wrongElementCount(expected: Int, actual: Int) -> TupleError {
+        TupleError(.wrongElementCount(expected: expected, actual: actual))
+    }
+
+    public var description: String {
+        switch code {
+        case .invalidTupleElement:
+            return "Invalid tuple element"
+        case .invalidEncoding:
+            return "Invalid tuple encoding"
+        case let .invalidDecoding(message):
+            return "Invalid tuple decoding: \(message)"
+        case .unsupportedType:
+            return "Unsupported tuple element type"
+        case .wrongElementType:
+            return "Tuple element is not of the requested type"
+        case let .wrongElementCount(expected, actual):
+            return "Expected \(expected) tuple elements but found \(actual)"
+        }
+    }
 }
 
 // MARK: Elements
