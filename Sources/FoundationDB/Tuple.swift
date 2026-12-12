@@ -239,12 +239,68 @@ public enum TupleElement: Sendable, Hashable, Equatable, Comparable {
         }
     }
 
+    /// The leading type code of the element's encoding, with every integer mapped to `intZero`.
+    /// Elements with different codes order by code; the same code means the same case.
+    var canonicalTypeCode: UInt8 {
+        switch self {
+        case .null:
+            return TupleTypeCode.null.rawValue
+        case .bytes:
+            return TupleTypeCode.bytes.rawValue
+        case .string:
+            return TupleTypeCode.string.rawValue
+        case .nested:
+            return TupleTypeCode.nested.rawValue
+        case .int:
+            return TupleTypeCode.intZero.rawValue
+        case .float:
+            return TupleTypeCode.float.rawValue
+        case .double:
+            return TupleTypeCode.double.rawValue
+        case let .bool(b):
+            return b ? TupleTypeCode.boolTrue.rawValue : TupleTypeCode.boolFalse.rawValue
+        case .uuid:
+            return TupleTypeCode.uuid.rawValue
+        case .versionstamp:
+            return TupleTypeCode.versionstamp.rawValue
+        }
+    }
+
+    /// Orders like the unsigned byte order of the encodings, without encoding.
     public static func < (lhs: TupleElement, rhs: TupleElement) -> Bool {
-        var le = FDB.Bytes()
-        lhs.encode(into: &le)
-        var re = FDB.Bytes()
-        rhs.encode(into: &re)
-        return le.lexicographicallyPrecedes(re)
+        let lcode = lhs.canonicalTypeCode
+        let rcode = rhs.canonicalTypeCode
+        if lcode != rcode {
+            return lcode < rcode
+        }
+
+        switch (lhs, rhs) {
+        case let (.bytes(l), .bytes(r)):
+            return l.lexicographicallyPrecedes(r)
+        case let (.string(l), .string(r)):
+            // Strings encode as UTF-8, so compare code units, not Swift's Unicode ordering.
+            return l.utf8.lexicographicallyPrecedes(r.utf8)
+        case let (.nested(l), .nested(r)):
+            return l < r
+        case let (.int(l), .int(r)):
+            return l < r
+        case let (.float(l), .float(r)):
+            // Native `<` differs for NaN and signed zeros; the encoding orders the bit patterns.
+            return l.orderedBitPattern < r.orderedBitPattern
+        case let (.double(l), .double(r)):
+            return l.orderedBitPattern < r.orderedBitPattern
+        case let (.uuid(l), .uuid(r)):
+            return withUnsafeBytes(of: l.uuid) { lb in
+                withUnsafeBytes(of: r.uuid) { rb in
+                    lb.lexicographicallyPrecedes(rb)
+                }
+            }
+        case let (.versionstamp(l), .versionstamp(r)):
+            return l < r
+        default:
+            // null, and bool (the code carries the value): equal.
+            return false
+        }
     }
 }
 
@@ -655,6 +711,14 @@ extension Float: TupleElementConvertible {
     }
 }
 
+extension Float {
+    /// Bit pattern whose unsigned order matches the encoding order: all bits are flipped
+    /// for negative values and only the sign bit for positive ones.
+    var orderedBitPattern: UInt32 {
+        (bitPattern & (1 << 31) != 0) ? ~bitPattern : (bitPattern ^ (1 << 31))
+    }
+}
+
 extension Float: TupleCodable {
     var encodedTupleCount: Int {
         5
@@ -662,10 +726,6 @@ extension Float: TupleCodable {
 
     func encodeTuple(into encoded: inout FDB.Bytes) {
         encoded.append(TupleTypeCode.float.rawValue)
-        let bitPattern = self.bitPattern
-        // Make lexicographic byte comparison order the values like the native order,
-        // by flipping all bits for negative values and just the MSB sign-bit for positive.
-        let orderedBitPattern = (bitPattern & (1 << 31) != 0) ? (~bitPattern) : (bitPattern ^ (1 << 31))
         withUnsafeBytes(of: orderedBitPattern.bigEndian) { bytes in
             encoded.append(contentsOf: bytes)
         }
@@ -708,6 +768,13 @@ extension Double: TupleElementConvertible {
     }
 }
 
+extension Double {
+    /// See `Float.orderedBitPattern`.
+    var orderedBitPattern: UInt64 {
+        (bitPattern & (1 << 63) != 0) ? ~bitPattern : (bitPattern ^ (1 << 63))
+    }
+}
+
 extension Double: TupleCodable {
     var encodedTupleCount: Int {
         9
@@ -715,8 +782,6 @@ extension Double: TupleCodable {
 
     func encodeTuple(into encoded: inout FDB.Bytes) {
         encoded.append(TupleTypeCode.double.rawValue)
-        let bitPattern = self.bitPattern
-        let orderedBitPattern = (bitPattern & (1 << 63) != 0) ? (~bitPattern) : (bitPattern ^ (1 << 63))
         withUnsafeBytes(of: orderedBitPattern.bigEndian) { bytes in
             encoded.append(contentsOf: bytes)
         }

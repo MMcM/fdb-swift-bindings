@@ -719,3 +719,43 @@ func tupleConvertWrongElementCount() throws {
     #expect(throws: TupleError.self) { try tuple.convert((String, Int, String, Int).self) }
     #expect(throws: TupleError.self) { try Tuple.decode(from: tuple.encode(), as: (String, Int).self) }
 }
+
+@Test("TupleElement ordering matches the unsigned byte order of its encoding")
+func tupleElementOrderingMatchesEncoding() {
+    let elements: [TupleElement] = [
+        .null,
+        .bytes([]), .bytes([0x00]), .bytes([0x00, 0x01]), .bytes([0x01]), .bytes([0xFF]),
+        .string(""), .string("a"), .string("a\u{0}"), .string("ab"), .string("é"), .string("z"), .string("\u{1F600}"),
+        .nested(Tuple()), .nested(Tuple(nil as Int?)), .nested(Tuple(1)), .nested(Tuple(1, "a")), .nested(Tuple(2)),
+        .int(Int64.min), .int(Int64.min + 1), .int(-(Int64(1) << 56)), .int(-256), .int(-255), .int(-1),
+        .int(0), .int(1), .int(255), .int(256), .int(Int64.max),
+        .float(-.infinity), .float(-1.5), .float(-0.0), .float(0.0), .float(1.5), .float(.infinity), .float(.nan),
+        .double(-.infinity), .double(-1.5), .double(-0.0), .double(0.0), .double(1.5), .double(.infinity), .double(.nan),
+        .bool(false), .bool(true),
+        .uuid(UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))),
+        .uuid(UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0))),
+        .uuid(UUID(uuid: (0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))),
+        .versionstamp(Versionstamp(transactionVersion: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1], userVersion: 5)),
+        .versionstamp(Versionstamp(transactionVersion: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1], userVersion: 6)),
+        .versionstamp(Versionstamp(transactionVersion: [0, 0, 0, 0, 0, 0, 0, 0, 1, 0], userVersion: 0)),
+        .versionstamp(Versionstamp.incomplete(userVersion: 0)),
+    ]
+
+    func encoded(_ element: TupleElement) -> FDB.Bytes {
+        var bytes = FDB.Bytes()
+        if case let .versionstamp(vs) = element {
+            vs.encodeIncludingIncomplete(into: &bytes)
+        } else {
+            element.encode(into: &bytes)
+        }
+        return bytes
+    }
+
+    for lhs in elements {
+        for rhs in elements {
+            #expect(
+                (lhs < rhs) == encoded(lhs).lexicographicallyPrecedes(encoded(rhs)),
+                "\(lhs) < \(rhs)")
+        }
+    }
+}

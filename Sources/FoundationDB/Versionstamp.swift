@@ -153,7 +153,12 @@ public struct Versionstamp: Sendable, Hashable, Equatable, Comparable, CustomStr
 
     /// Versionstamps are ordered lexicographically by their byte representation
     public static func < (lhs: Versionstamp, rhs: Versionstamp) -> Bool {
-        return lhs.toBytes().lexicographicallyPrecedes(rhs.toBytes())
+        let lhsVersion = lhs.transactionVersion ?? incompletePlaceholder
+        let rhsVersion = rhs.transactionVersion ?? incompletePlaceholder
+        if lhsVersion != rhsVersion {
+            return lhsVersion.lexicographicallyPrecedes(rhsVersion)
+        }
+        return lhs.userVersion < rhs.userVersion
     }
 
     // MARK: - CustomStringConvertible
